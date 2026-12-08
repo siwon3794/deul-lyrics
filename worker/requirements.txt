@@ -1,0 +1,10 @@
+uroman
+soundfile
+dora-search
+einops
+julius
+lameenc
+openunmix
+pyyaml
+tqdm
+faster-whisper

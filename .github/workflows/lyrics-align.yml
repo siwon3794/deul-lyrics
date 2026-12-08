@@ -1,0 +1,51 @@
+# DEUL AI 가사 정렬: 10분마다(그리고 작업기 코드가 바뀔 때) 가사 싱크가 필요한 곡을 처리해요.
+# 비밀값은 쓰지 않아요. 공개용(publishable) 키로 "가사 시각 채우기" 전용 함수만 불러요.
+name: lyrics-align
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  push:
+    branches: [main]
+    paths: ['worker/**', '.github/workflows/**']
+  workflow_dispatch:
+concurrency:
+  group: lyrics-align
+  cancel-in-progress: false
+jobs:
+  align:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      SUPABASE_URL: https://emapdyhsakyjhmirosie.supabase.co
+      SUPABASE_ANON: sb_publishable_p4tnsQaGvLXyP6se0K_kdw_w0bXgZ9h
+      SITE_URL: https://deulmusic.com
+    steps:
+      - name: 할 일이 있는지 먼저 확인 (없으면 바로 끝)
+        id: check
+        run: |
+          n=$(curl -s -X POST "$SUPABASE_URL/rest/v1/rpc/align_pending_count" -H "apikey: $SUPABASE_ANON" -H "Authorization: Bearer $SUPABASE_ANON" -H "Content-Type: application/json" -d '{}')
+          echo "pending=$n"
+          echo "pending=$n" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        if: steps.check.outputs.pending != '0'
+      - uses: actions/setup-python@v5
+        if: steps.check.outputs.pending != '0'
+        with:
+          python-version: '3.11'
+      - uses: actions/cache@v4
+        if: steps.check.outputs.pending != '0'
+        with:
+          path: |
+            ~/.cache/pip
+            ~/.cache/torch
+            ~/.cache/huggingface
+          key: align-v2
+      - name: 설치
+        if: steps.check.outputs.pending != '0'
+        run: |
+          pip install --index-url https://download.pytorch.org/whl/cpu torch==2.5.1 torchaudio==2.5.1
+          pip install -r worker/requirements.txt
+          pip install --no-deps demucs==4.0.1
+      - name: 가사 정렬
+        if: steps.check.outputs.pending != '0'
+        run: python worker/align.py
